@@ -1,0 +1,104 @@
+/* 🌈 Global Page Background */
+body {
+    background: linear-gradient(135deg, #e0f7fa, #ffffff);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #333;
+}
+
+/* 🧰 Main container styling */
+.block-container {
+    padding-top: 2rem !important;
+    max-width: 950px;
+    margin: auto;
+}
+
+/* 🪪 Login / Signup Card */
+.login-card {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 2.5rem;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    margin-top: 2rem;
+    animation: fadeIn 0.8s ease-in-out;
+}
+
+.login-card h2 {
+    text-align: center;
+    margin-bottom: 1.5rem;
+    color: #185a9d;
+    font-weight: bold;
+}
+
+.login-card label {
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+    display: inline-block;
+}
+
+/* ✏️ Input Fields */
+[data-testid="stTextInput"] input,
+[data-testid="stPassword"] input {
+    border-radius: 10px !important;
+    padding: 12px !important;
+    border: 1px solid #ccc !important;
+    font-size: 1rem !important;
+}
+
+/* 🔘 Buttons */
+.stButton > button {
+    width: 100%;
+    background: linear-gradient(135deg, #43cea2, #185a9d);
+    color: white;
+    border: none;
+    padding: 0.8rem;
+    border-radius: 10px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.stButton > button:hover {
+    transform: translateY(-3px);
+    background: linear-gradient(135deg, #185a9d, #43cea2);
+}
+
+/* 📊 Tables and DataFrames */
+.stDataFrame {
+    border-radius: 8px;
+    padding: 10px;
+    background-color: #ffffff;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+}
+
+/* ✨ Tabs */
+[data-testid="stTabs"] {
+    margin-top: 2rem;
+}
+
+/* 🔔 Notification Bell */
+.notification-bell {
+    position: fixed;
+    top: 20px;
+    right: 30px;
+    font-size: 28px;
+    cursor: pointer;
+    z-index: 1000;
+}
+
+.notification-count {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: red;
+    color: white;
+    border-radius: 50%;
+    padding: 2px 6px;
+    font-size: 12px;
+}
+
+/* 🔥 Fade-in animation */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
