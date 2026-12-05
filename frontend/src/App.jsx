@@ -7,6 +7,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import UploadPage from './pages/UploadPage';
 import RepositoryDetail from './pages/RepositoryDetail';
+import DocumentationGenerator from './pages/DocumentationGenerator';
 
 function App() {
   return (
@@ -32,6 +33,15 @@ function App() {
             element={
               <ProtectedRoute>
                 <UploadPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/documentation"
+            element={
+              <ProtectedRoute>
+                <DocumentationGenerator />
               </ProtectedRoute>
             }
           />

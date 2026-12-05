@@ -2,8 +2,21 @@ from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, UploadFile, File, Query, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.schemas.repository import RepositoryOut, RepositoryScanResult, FileTreeNode, FileMetadata, GitHubImportRequest
+from app.schemas.repository import (
+    RepositoryOut,
+    RepositoryScanResult,
+    FileTreeNode,
+    FileMetadata,
+    GitHubImportRequest,
+    RepositoryChatRequest,
+    RepositoryChatResponse,
+    SemanticSearchRequest,
+    SemanticSearchResponse,
+)
 from app.services.repository_service import RepositoryService
+from app.services.repository_chat_service import RepositoryChatService
+from app.services.documentation_service import DocumentationService
+from app.services.semantic_search_service import SemanticSearchService
 from app.utils.jwt import get_current_user
 from app.models.user import User
 from app.models.repository import Repository
@@ -117,6 +130,47 @@ def get_python_metadata(
         "ast_metadata": repo.ast_metadata or []
     }
 
+@router.post("/{id}/semantic-index")
+def index_repository_for_semantic_search(
+    id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Build or reuse the repository's local semantic vector index."""
+    return SemanticSearchService.index_repository(id, current_user.id, db)
+
+@router.post("/{id}/semantic-search", response_model=SemanticSearchResponse)
+def semantic_search_repository(
+    id: int,
+    payload: SemanticSearchRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Search repository code using local sentence-transformer embeddings."""
+    return SemanticSearchService.search_repository(
+        id,
+        current_user.id,
+        payload.query,
+        payload.top_k,
+        db,
+    )
+
+@router.post("/{id}/chat", response_model=RepositoryChatResponse)
+def chat_about_repository(
+    id: int,
+    payload: RepositoryChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Answer conversational questions using retrieved repository context."""
+    return RepositoryChatService.chat_repository(
+        id,
+        current_user.id,
+        payload.message,
+        [turn.model_dump() for turn in payload.history],
+        db,
+    )
+
 @router.get("/{id}/file-content")
 def get_file_content(
     id: int,
@@ -150,6 +204,8 @@ def delete_repository(
     if not repo:
         raise HTTPException(status_code=404, detail="Repository not found")
     
+    SemanticSearchService.remove_repository_index(repo.id)
+    DocumentationService.remove_repository_documents(repo.id, current_user.id, db)
     db.delete(repo)
     db.commit()
     return {"message": f"Repository '{repo.repository_name}' successfully deleted"}

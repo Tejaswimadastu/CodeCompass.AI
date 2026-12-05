@@ -7,13 +7,14 @@ from app.config import settings
 from app.routes.auth import router as auth_router
 from app.routes.repository import router as repository_router
 from app.routes.dashboard import router as dashboard_router
+from app.routes.documentation import router as documentation_router
 
 # Initialize database tables on application startup
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="CodeCompass AI - Backend Intelligence API",
-    description="Production-ready FastAPI backend for repository analysis and metadata extraction (Review-1 Foundation)",
+    description="AI-powered repository analysis and metadata extraction.",
     version="1.0.0"
 )
 
@@ -36,13 +37,14 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(repository_router)
 app.include_router(dashboard_router)
+app.include_router(documentation_router)
 
 @app.get("/")
 def read_root():
     return {
         "status": "online",
         "service": "CodeCompass AI Backend Engine",
-        "version": "1.0.0 (Review-1 Foundation)",
+        "version": "1.0.0",
         "docs_url": "/docs"
     }
 

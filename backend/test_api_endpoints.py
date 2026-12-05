@@ -85,7 +85,7 @@ def run_tests():
     print("Dashboard Aggregate Stats:", json.dumps(dashboard_res, indent=2))
 
     print("\n==================================================")
-    print("ALL REVIEW-1 MODULE APIS PASSED empirical VERIFICATION!")
+    print("ALL MODULE APIS PASSED empirical VERIFICATION!")
     print("==================================================")
 
 if __name__ == "__main__":

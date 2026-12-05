@@ -5,6 +5,7 @@ import zipfile
 import shutil
 import re
 import httpx
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status, UploadFile
@@ -130,13 +131,23 @@ class RepositoryService:
 
                 with open(zip_path, "wb") as f:
                     f.write(res.content)
-        except HTTPException:
-            raise
-        except Exception as e:
+        except httpx.TimeoutException as exc:
             raise HTTPException(
-                status_code=500,
-                detail=f"Error connecting to GitHub: {str(e)}"
-            )
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail=(
+                    "GitHub took too long to respond. Check your connection and try again, "
+                    "or download the repository as a ZIP and upload it here."
+                ),
+            ) from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    "The connection to GitHub was interrupted. Check your network, proxy, "
+                    "or firewall settings and try again. You can also download the repository "
+                    "as a ZIP from GitHub and upload it here."
+                ),
+            ) from exc
 
         # Extract ZIP file
         extract_folder_name = f"user_{current_user.id}_{timestamp}_{raw_name}"
@@ -395,17 +406,26 @@ class RepositoryService:
         if not repo or not repo.extracted_path:
             raise HTTPException(status_code=404, detail="Repository not found")
 
-        full_path = os.path.abspath(os.path.join(repo.extracted_path, file_path))
-        if not full_path.startswith(os.path.abspath(repo.extracted_path)):
+        repo_root = Path(repo.extracted_path).resolve()
+        relative_path = Path(file_path)
+        if relative_path.is_absolute() or ".." in relative_path.parts:
             raise HTTPException(status_code=400, detail="Invalid file path")
 
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
+        try:
+            full_path = (repo_root / relative_path).resolve(strict=True)
+            full_path.relative_to(repo_root)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid file path")
+        except OSError:
+            raise HTTPException(status_code=404, detail="File not found")
+
+        if not full_path.is_file():
             raise HTTPException(status_code=404, detail="File not found")
 
         try:
-            with open(full_path, 'r', encoding='utf-8', errors='ignore') as f:
+            with full_path.open('r', encoding='utf-8', errors='ignore') as f:
                 content = f.read()
-            return {"file_name": os.path.basename(full_path), "path": file_path, "content": content}
+            return {"file_name": full_path.name, "path": file_path, "content": content}
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to read file: {str(e)}")
 

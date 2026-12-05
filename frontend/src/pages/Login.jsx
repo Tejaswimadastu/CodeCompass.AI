@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Compass, Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -11,6 +12,7 @@ const Login = () => {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -59,6 +61,12 @@ const Login = () => {
           <h2 className="text-2xl font-bold text-white tracking-tight">Welcome to CodeCompass AI</h2>
           <p className="text-xs text-slate-400">Sign in to access your repository intelligence workspace</p>
         </div>
+
+        {location.state?.message && (
+          <div className="mb-6 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">
+            {location.state.message}
+          </div>
+        )}
 
         {/* Error Alert */}
         {error && (

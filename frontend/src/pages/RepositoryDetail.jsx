@@ -4,14 +4,15 @@ import Navbar from '../components/Navbar';
 import FileTree from '../components/FileTree';
 import CodeViewer from '../components/CodeViewer';
 import MetadataView from '../components/MetadataView';
+import RepositoryChat from '../components/RepositoryChat';
 import { repoApi } from '../api/repoApi';
-import { Compass, FolderTree, Cpu, BarChart3, ArrowLeft, FileCode, CheckCircle2 } from 'lucide-react';
+import { FolderTree, Cpu, BarChart3, ArrowLeft, FileCode, MessageCircle } from 'lucide-react';
 
 const RepositoryDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('explorer'); // 'explorer', 'metadata', 'scanner'
+  const [activeTab, setActiveTab] = useState('explorer');
   const [repoDetails, setRepoDetails] = useState(null);
   const [treeData, setTreeData] = useState([]);
   const [astMetadata, setAstMetadata] = useState([]);
@@ -59,6 +60,11 @@ const RepositoryDetail = () => {
     }
   };
 
+  const handleOpenSearchResult = async (result) => {
+    setActiveTab('explorer');
+    await handleSelectFile(result.relative_path);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#0B0F17] flex flex-col">
@@ -102,7 +108,7 @@ const RepositoryDetail = () => {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center space-x-1.5 p-1 bg-slate-900/80 rounded-xl border border-white/10 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-900/80 rounded-xl border border-white/10 text-xs font-medium">
             <button
               onClick={() => setActiveTab('explorer')}
               className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg transition-all ${
@@ -137,6 +143,18 @@ const RepositoryDetail = () => {
             >
               <BarChart3 className="w-4 h-4" />
               <span>Scanner Metrics</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('semantic')}
+              className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg transition-all ${
+                activeTab === 'semantic'
+                  ? 'bg-indigo-600 text-white font-semibold shadow-md'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Repository Chat</span>
             </button>
           </div>
 
@@ -210,6 +228,10 @@ const RepositoryDetail = () => {
               </pre>
             </div>
           </div>
+        )}
+
+        {activeTab === 'semantic' && (
+          <RepositoryChat repositoryId={id} onOpenFile={handleOpenSearchResult} />
         )}
 
       </main>

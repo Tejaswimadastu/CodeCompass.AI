@@ -4,7 +4,7 @@ import Navbar from '../components/Navbar';
 import StatCard from '../components/StatCard';
 import { dashboardApi } from '../api/dashboardApi';
 import { repoApi } from '../api/repoApi';
-import { FolderGit2, FileCode2, Folders, Code, Box, UploadCloud, Trash2, ArrowUpRight, Cpu } from 'lucide-react';
+import { FolderGit2, FileCode2, Folders, Code, Box, UploadCloud, Trash2, ArrowUpRight, Cpu, FileText } from 'lucide-react';
 
 const Dashboard = () => {
   const [stats, setStats] = useState(null);
@@ -60,13 +60,22 @@ const Dashboard = () => {
             </p>
           </div>
 
-          <button
-            onClick={() => navigate('/upload')}
-            className="flex items-center space-x-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-xs shadow-lg shadow-indigo-500/20 transition-all"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>Upload New ZIP</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => navigate('/documentation')}
+              className="flex items-center space-x-2 py-2.5 px-4 rounded-xl border border-cyan-400/20 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20 font-semibold text-xs transition-all"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Documentation Generator</span>
+            </button>
+            <button
+              onClick={() => navigate('/upload')}
+              className="flex items-center space-x-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-xs shadow-lg shadow-indigo-500/20 transition-all"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Upload New ZIP</span>
+            </button>
+          </div>
         </div>
 
         {/* Loading Spinner */}

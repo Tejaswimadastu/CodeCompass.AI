@@ -121,9 +121,6 @@ const UploadPage = () => {
         <div className="space-y-2 text-center sm:text-left">
           <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
             <span>Import Repository</span>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-normal">
-              Review-1 Ready
-            </span>
           </h1>
           <p className="text-sm text-slate-400">
             Import a public GitHub repository link or upload a local project ZIP archive to analyze file structures and AST metadata.

@@ -49,6 +49,27 @@ export const repoApi = {
     return response.data;
   },
 
+  indexSemanticCode: async (id) => {
+    const response = await axiosClient.post(`/repository/${id}/semantic-index`);
+    return response.data;
+  },
+
+  searchSemanticCode: async (id, query, topK = 5) => {
+    const response = await axiosClient.post(`/repository/${id}/semantic-search`, {
+      query,
+      top_k: topK,
+    }, { timeout: 180000 });
+    return response.data;
+  },
+
+  chatAboutRepository: async (id, message, history) => {
+    const response = await axiosClient.post(`/repository/${id}/chat`, {
+      message,
+      history,
+    }, { timeout: 600000 });
+    return response.data;
+  },
+
   deleteRepository: async (id) => {
     const response = await axiosClient.delete(`/repository/${id}`);
     return response.data;

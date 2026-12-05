@@ -1,0 +1,10 @@
+semantic_indexes/
+uploads/
+codecompass.db
+.env
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+semantic-test-output.txt

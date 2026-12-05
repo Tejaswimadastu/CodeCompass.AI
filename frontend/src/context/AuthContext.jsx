@@ -33,9 +33,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async (name, email, password) => {
-    const newUser = await authApi.register(name, email, password);
-    // Automatically log in after registration
-    return login(email, password);
+    return authApi.register(name, email, password);
   };
 
   const logout = () => {

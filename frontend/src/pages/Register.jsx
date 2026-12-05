@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Compass, User as UserIcon, Mail, Lock, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Compass, User as UserIcon, Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -36,7 +36,7 @@ const Register = () => {
     try {
       setLoading(true);
       await register(name, email, password);
-      navigate('/dashboard');
+      navigate('/login', { state: { message: 'Account created successfully. Please sign in.' } });
     } catch (err) {
       if (!err.response) {
         setError('Cannot connect to backend server. Please ensure the FastAPI backend is running on http://localhost:8000');
@@ -159,7 +159,7 @@ const Register = () => {
               <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
             ) : (
               <>
-                <span>Register & Continue</span>
+                <span>Create account</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
