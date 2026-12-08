@@ -52,7 +52,7 @@ npm run build
 
 ## Repository Chat
 
-The Repository Chat tab answers questions about an uploaded repository using retrieved source-code and documentation snippets, and shows the files and line ranges used as sources. Chat retrieves local project context without loading the semantic embedding model. Configure `OPENAI_API_KEY` in the workspace-root `.env` or `backend/.env` to enable generated answers. `OPENAI_BASE_URL` defaults to the OpenAI API and can be changed for another OpenAI-compatible chat-completions provider; `OPENAI_MODEL` defaults to `gpt-4o-mini`. If chat returns HTTP 429, check the provider account's API quota, billing, and request/token rate limits.
+The Repository Chat tab answers questions about an uploaded repository using retrieved source-code and documentation snippets, and shows the files and line ranges used as sources. Out of the box, it works locally without requiring an external API key or loading the semantic embedding model. Optionally, configure `OPENAI_API_KEY` in the workspace-root `.env` or `backend/.env` to use an OpenAI-compatible chat-completions provider (`OPENAI_BASE_URL` defaults to the OpenAI API and `OPENAI_MODEL` defaults to `gpt-4o-mini`). If an external provider returns HTTP 429, check the provider account's API quota, billing, and request/token rate limits.
 
 ## Documentation Generator
 

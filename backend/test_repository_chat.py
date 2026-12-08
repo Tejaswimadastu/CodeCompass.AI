@@ -64,14 +64,53 @@ class RepositoryChatTests(unittest.TestCase):
         self.assertIn("backend/auth.py", payload["messages"][-1]["content"])
         self.assertIn("Where is authentication handled?", payload["messages"][-1]["content"])
 
+    @patch.object(SemanticSearchService, "retrieve_chat_context")
     @patch("app.services.repository_chat_service.httpx.post")
-    def test_chat_requires_provider_api_key(self, post):
+    def test_chat_works_locally_without_provider_api_key(self, post, search):
         settings.OPENAI_API_KEY = ""
+        source = {
+            "file_name": "README.md",
+            "relative_path": "README.md",
+            "snippet": "# Task App\nManage tasks and reminders.",
+            "start_line": 1,
+            "end_line": 2,
+            "symbol": None,
+            "kind": "code",
+            "description": None,
+            "score": 10.0,
+        }
+        search.return_value = [source]
 
-        with self.assertRaises(HTTPException) as raised:
-            RepositoryChatService.chat_repository(3, 7, "What does this project do?", [], None)
+        result = RepositoryChatService.chat_repository(
+            3, 7, "What does this project do?", [], None
+        )
 
-        self.assertEqual(raised.exception.status_code, 503)
+        post.assert_not_called()
+        self.assertEqual(result["repository_id"], 3)
+        self.assertEqual(result["sources"], [source])
+        self.assertIn("README.md", result["answer"])
+
+    @patch.object(SemanticSearchService, "retrieve_chat_context")
+    @patch("app.services.repository_chat_service.httpx.post")
+    def test_chat_ignores_assistant_history_for_retrieval_query(self, post, search):
+        settings.OPENAI_API_KEY = ""
+        search.return_value = []
+
+        RepositoryChatService.chat_repository(
+            3,
+            7,
+            "How is authentication implemented?",
+            [
+                {"role": "user", "content": "What does this project do?"},
+                {"role": "assistant", "content": "Long assistant answer mentioning database and scheduler."},
+            ],
+            None,
+        )
+
+        self.assertEqual(
+            search.call_args.args[2],
+            "What does this project do? How is authentication implemented?",
+        )
         post.assert_not_called()
 
     @patch.object(SemanticSearchService, "retrieve_chat_context")
@@ -159,11 +198,15 @@ class RepositoryChatTests(unittest.TestCase):
             overview = SemanticSearchService.retrieve_chat_context(
                 1, 1, "What does this project do?", 5, None
             )
+            architecture = SemanticSearchService.retrieve_chat_context(
+                1, 1, "Explain how the application works.", 5, None
+            )
             auth = SemanticSearchService.retrieve_chat_context(
                 1, 1, "How does JWT authentication work?", 5, None
             )
 
         self.assertEqual(overview[0]["relative_path"], "README.md")
+        self.assertEqual(architecture[0]["relative_path"], "README.md")
         self.assertEqual(auth[0]["relative_path"], "auth.py")
         embedding_model.assert_not_called()
 

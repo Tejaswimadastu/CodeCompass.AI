@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertCircle, ArrowUpRight, MessageCircle, Send, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, ArrowUpRight, MessageCircle, RotateCcw, Send, Sparkles } from 'lucide-react';
 import { repoApi } from '../api/repoApi';
 
 const suggestions = [
@@ -23,17 +23,24 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [pendingMessage, setPendingMessage] = useState('');
+  const messagesEndRef = useRef(null);
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    const message = query.trim();
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, loading]);
+
+  const sendMessage = async (rawText) => {
+    const message = rawText.trim();
     if (!message || loading) return;
 
     setError('');
     setPendingMessage(message);
     setLoading(true);
     try {
-      const history = messages.slice(-10).map(({ role, content }) => ({ role, content }));
+      const history = messages.slice(-10).map(({ role, content }) => ({
+        role,
+        content: content.slice(0, 4000),
+      }));
       const response = await repoApi.chatAboutRepository(repositoryId, message, history);
       setMessages((current) => [
         ...current,
@@ -43,7 +50,7 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
       setQuery('');
     } catch (requestError) {
       setError(requestError.code === 'ECONNABORTED'
-        ? 'The response timed out. Try again; the first request may take longer while the code index is built.'
+        ? 'The response timed out. Please try again.'
         : errorMessage(requestError));
     } finally {
       setPendingMessage('');
@@ -51,16 +58,41 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
     }
   };
 
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    await sendMessage(query);
+  };
+
+  const handleClearChat = () => {
+    if (loading) return;
+    setMessages([]);
+    setError('');
+    setQuery('');
+  };
+
   return (
     <section className="space-y-5">
       <div className="glass-panel rounded-xl border border-white/10 p-5 sm:p-6">
-        <div className="mb-5">
-          <h2 className="flex items-center gap-2 text-base font-bold text-white">
-            <MessageCircle className="h-4 w-4 text-cyan-400" /> Chat about this repository
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Ask about the project, its code, or how its features work.
-          </p>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <MessageCircle className="h-4 w-4 text-cyan-400" /> Chat about this repository
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Ask about the project, its code, or how its features work.
+            </p>
+          </div>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearChat}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition-colors hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Clear chat
+            </button>
+          )}
         </div>
 
         {messages.length === 0 && !loading && (
@@ -73,8 +105,9 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
                 <button
                   key={suggestion}
                   type="button"
-                  onClick={() => setQuery(suggestion)}
-                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-left text-[11px] text-slate-300 transition-colors hover:border-indigo-400/40 hover:bg-indigo-500/10 hover:text-white"
+                  disabled={loading}
+                  onClick={() => sendMessage(suggestion)}
+                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-left text-[11px] text-slate-300 transition-colors hover:border-indigo-400/40 hover:bg-indigo-500/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {suggestion}
                 </button>
@@ -130,6 +163,7 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
                 )}
               </article>
             ))}
+            <div ref={messagesEndRef} />
           </div>
         )}
 
@@ -140,7 +174,7 @@ const RepositoryChat = ({ repositoryId, onOpenFile }) => {
             </div>
             <div className="mr-6 flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/70 p-4 text-xs text-slate-400">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-400/30 border-t-indigo-400" />
-              Preparing the project index and answer. The first question can take several minutes; keep this page open.
+              Analyzing repository files and generating an answer...
             </div>
           </div>
         )}

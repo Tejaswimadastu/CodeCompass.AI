@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.repository import Repository
+from app.services.repository_service import RepositoryService
 
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
@@ -104,9 +105,44 @@ def _faiss_module():
 class SemanticSearchService:
     _index_lock = threading.Lock()
     _chat_stop_words = {
-        "a", "an", "and", "are", "about", "does", "for", "how", "in", "is",
-        "it", "of", "on", "or", "the", "this", "to", "what", "where", "which",
-        "who", "with",
+        "a", "an", "and", "are", "about", "can", "could", "did", "do", "does",
+        "explain", "find", "for", "give", "has", "have", "here", "how", "in",
+        "is", "it", "look", "me", "of", "on", "or", "please", "should", "show",
+        "tell", "the", "there", "this", "to", "using", "used", "what", "where",
+        "which", "who", "with", "work", "works", "working", "would",
+    }
+    _chat_synonyms = {
+        "auth": {"authentication", "authorize", "authorization", "jwt", "login", "token", "password", "user"},
+        "authentication": {"auth", "jwt", "login", "token", "password", "oauth", "security"},
+        "authenticate": {"auth", "authentication", "jwt", "login", "token", "password"},
+        "login": {"auth", "authentication", "jwt", "password", "token", "user"},
+        "database": {"db", "sql", "sqlite", "postgres", "postgresql", "sqlalchemy", "dao", "model", "models", "supabase"},
+        "db": {"database", "sql", "sqlite", "postgres", "sqlalchemy", "dao", "model", "models"},
+        "endpoint": {"endpoints", "route", "routes", "router", "api", "fastapi", "flask"},
+        "endpoints": {"endpoint", "route", "routes", "router", "api"},
+        "route": {"routes", "router", "endpoint", "endpoints", "api"},
+        "routes": {"route", "router", "endpoint", "endpoints", "api"},
+        "api": {"router", "route", "routes", "endpoint", "endpoints", "service", "services"},
+        "feature": {"routes", "services", "components", "pages", "app", "main"},
+        "install": {"installation", "requirements", "package", "setup", "readme", "run"},
+        "setup": {"install", "installation", "config", "requirements", "package", "readme"},
+        "run": {"main", "app", "uvicorn", "start", "cli", "readme"},
+        "test": {"tests", "unittest", "pytest", "testing"},
+        "frontend": {"react", "jsx", "tsx", "html", "css", "components", "pages", "ui"},
+        "backend": {"api", "server", "routes", "services", "dao", "app", "main"},
+        "schedule": {"scheduler", "apscheduler", "cron", "reminder", "reminders", "backgroundscheduler"},
+        "scheduled": {"schedule", "scheduler", "apscheduler", "cron", "reminder", "reminders"},
+        "scheduling": {"schedule", "scheduler", "apscheduler", "cron", "reminder", "reminders"},
+        "scheduler": {"schedule", "apscheduler", "reminder", "reminders"},
+    }
+    _entry_point_names = {
+        "main.py", "app.py", "server.py", "manage.py", "wsgi.py", "asgi.py",
+        "index.js", "index.ts", "app.js", "app.jsx", "app.ts", "app.tsx",
+        "main.jsx", "main.tsx",
+    }
+    _manifest_names = {
+        "package.json", "requirements.txt", "pyproject.toml", "pom.xml",
+        "build.gradle", "cargo.toml", "go.mod", "dockerfile",
     }
 
     @staticmethod
@@ -118,10 +154,17 @@ class SemanticSearchService:
         if not repo or not repo.extracted_path:
             raise HTTPException(status_code=404, detail="Repository not found")
 
-        root = Path(repo.extracted_path).resolve()
-        if not root.is_dir():
+        root = RepositoryService.resolve_extracted_path(repo.extracted_path)
+        if not root:
             raise HTTPException(status_code=404, detail="Repository directory is missing")
         return repo
+
+    @staticmethod
+    def _resolved_repo_root(repo: Repository) -> Path:
+        root = RepositoryService.resolve_extracted_path(repo.extracted_path)
+        if not root:
+            raise HTTPException(status_code=404, detail="Repository directory is missing")
+        return root
 
     @staticmethod
     def _index_directory(repo_id: int) -> Path:
@@ -413,6 +456,26 @@ class SemanticSearchService:
         return answer
 
     @classmethod
+    def _normalized_chat_terms(cls, query: str) -> tuple[set[str], set[str]]:
+        raw_terms = {
+            term for term in re.findall(r"[a-z0-9]{2,}", query.casefold())
+            if term not in cls._chat_stop_words
+        }
+        expanded_terms: set[str] = set()
+        for term in raw_terms:
+            if len(term) > 3 and term.endswith("s") and not term.endswith("ss"):
+                expanded_terms.add(term[:-1])
+            if len(term) > 4 and term.endswith("ed"):
+                expanded_terms.add(term[:-1])
+                expanded_terms.add(term[:-2])
+            if len(term) > 5 and term.endswith("ing"):
+                expanded_terms.add(term[:-3])
+                expanded_terms.add(term[:-3] + "e")
+            expanded_terms.update(cls._chat_synonyms.get(term, ()))
+        expanded_terms -= raw_terms
+        return raw_terms, expanded_terms
+
+    @classmethod
     def retrieve_chat_context(
         cls,
         repo_id: int,
@@ -422,14 +485,20 @@ class SemanticSearchService:
         db: Session,
     ) -> list[dict[str, Any]]:
         repo = cls._get_repository(repo_id, user_id, db)
-        files = cls._read_repository_files(Path(repo.extracted_path))
+        files = cls._read_repository_files(cls._resolved_repo_root(repo))
         chunks = cls._build_chunks(files, repo.ast_metadata or [])
-        query_terms = {
-            term for term in re.findall(r"[a-z0-9]{2,}", query.casefold())
-            if term not in cls._chat_stop_words
-        }
-        overview_question = bool(re.search(
+        if not chunks:
+            return []
+
+        primary_terms, secondary_terms = cls._normalized_chat_terms(query)
+        purpose_question = bool(re.search(
             r"\b(about|overview|purpose|summari[sz]e|what does this project|what is this project)\b",
+            query,
+            re.IGNORECASE,
+        ))
+        architecture_question = bool(re.search(
+            r"\b(how (?:the |this )?(?:app|application|project|repo|repository|system|codebase) works?|"
+            r"explain how|architecture|structure|add a new feature|where should i look)\b",
             query,
             re.IGNORECASE,
         ))
@@ -437,25 +506,95 @@ class SemanticSearchService:
         ranked = []
         for chunk in chunks:
             path = chunk["relative_path"]
-            searchable_text = " ".join((
+            path_lower = path.casefold()
+            file_name_lower = Path(path).name.casefold()
+            metadata_text = " ".join((
                 path,
                 chunk.get("symbol") or "",
                 chunk.get("description") or "",
-                chunk["snippet"],
             )).casefold()
-            term_counts = Counter(re.findall(r"[a-z0-9]{2,}", searchable_text))
-            score = sum(min(term_counts[term], 4) for term in query_terms)
+            snippet_text = chunk["snippet"].casefold()
 
-            if overview_question and Path(path).name.casefold().startswith("readme"):
-                score += 8
+            metadata_counts = Counter(re.findall(r"[a-z0-9]{2,}", metadata_text))
+            snippet_counts = Counter(re.findall(r"[a-z0-9]{2,}", snippet_text))
+
+            score = 0
+            for term in primary_terms:
+                if metadata_counts[term]:
+                    score += 4 * min(metadata_counts[term], 2)
+                if snippet_counts[term]:
+                    score += min(snippet_counts[term], 4)
+
+            for term in secondary_terms:
+                if metadata_counts[term]:
+                    score += 3
+                elif snippet_counts[term]:
+                    score += 1
+
+            if purpose_question:
+                if file_name_lower.startswith("readme"):
+                    score += 10
+                elif file_name_lower in cls._entry_point_names:
+                    score += 7
+                elif any(part in path_lower for part in ("route", "api/", "service", "logic", "cli/")):
+                    score += 4
+                elif file_name_lower in cls._manifest_names:
+                    score += 3
+            elif architecture_question:
+                if file_name_lower in cls._entry_point_names:
+                    score += 9
+                elif any(part in path_lower for part in ("route", "api/", "service", "logic", "dao/", "model", "cli/", "components/", "pages/")):
+                    score += 5
+                elif file_name_lower in cls._manifest_names:
+                    score += 4
+                elif file_name_lower.startswith("readme"):
+                    score += 3
+
             if score:
                 ranked.append((score, chunk))
+
+        if not ranked:
+            # Fallback to representative repository files when query has no literal term hits.
+            seen_files: set[str] = set()
+            for chunk in chunks:
+                path = chunk["relative_path"]
+                if path in seen_files:
+                    continue
+                seen_files.add(path)
+                file_name_lower = Path(path).name.casefold()
+                fallback_score = 1
+                if file_name_lower in cls._entry_point_names:
+                    fallback_score = 9
+                elif file_name_lower.startswith("readme"):
+                    fallback_score = 5
+                elif file_name_lower in cls._manifest_names:
+                    fallback_score = 4
+                ranked.append((fallback_score, chunk))
 
         ranked.sort(
             key=lambda item: (-item[0], item[1]["relative_path"].casefold(), item[1]["start_line"])
         )
+
+        # Diversify results across files (at most 1 chunk per README and 2 per code file unless needed).
+        selected: list[tuple[int, dict[str, Any]]] = []
+        deferred: list[tuple[int, dict[str, Any]]] = []
+        per_file_counts: Counter[str] = Counter()
+        for item in ranked:
+            path = item[1]["relative_path"]
+            is_readme = Path(path).name.casefold().startswith("readme")
+            limit_for_file = 1 if is_readme else 2
+            if per_file_counts[path] < limit_for_file:
+                selected.append(item)
+                per_file_counts[path] += 1
+            else:
+                deferred.append(item)
+            if len(selected) >= top_k:
+                break
+        if len(selected) < top_k:
+            selected.extend(deferred[:top_k - len(selected)])
+
         results = []
-        for score, chunk in ranked[:top_k]:
+        for score, chunk in selected[:top_k]:
             results.append({
                 "file_name": chunk["file_name"],
                 "relative_path": chunk["relative_path"],
@@ -579,7 +718,7 @@ class SemanticSearchService:
     @classmethod
     def index_repository(cls, repo_id: int, user_id: int, db: Session) -> dict[str, Any]:
         repo = cls._get_repository(repo_id, user_id, db)
-        files = cls._read_repository_files(Path(repo.extracted_path))
+        files = cls._read_repository_files(cls._resolved_repo_root(repo))
         metadata, _, reindexed = cls._ensure_index(repo, files)
         return {
             "repository_id": repo.id,
@@ -606,7 +745,7 @@ class SemanticSearchService:
             raise HTTPException(status_code=422, detail="Search query must be 500 characters or fewer.")
 
         repo = cls._get_repository(repo_id, user_id, db)
-        files = cls._read_repository_files(Path(repo.extracted_path))
+        files = cls._read_repository_files(cls._resolved_repo_root(repo))
         metadata, index, reindexed = cls._ensure_index(repo, files)
         chunks = metadata["chunks"]
         if not chunks or index is None:

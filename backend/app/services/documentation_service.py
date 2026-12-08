@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.documentation import DocumentationDraft, DocumentationTemplate
 from app.models.repository import Repository
+from app.services.repository_service import RepositoryService
 
 
 MAX_TEMPLATE_BYTES = 10 * 1024 * 1024
@@ -174,9 +175,10 @@ class DocumentationService:
             Repository.id == repository_id,
             Repository.user_id == user_id,
         ).first()
+        root = RepositoryService.resolve_extracted_path(repository.extracted_path if repository else None)
         if not repository or not repository.extracted_path:
             raise HTTPException(status_code=404, detail="Repository not found.")
-        if repository.status != "scanned" or not Path(repository.extracted_path).is_dir():
+        if repository.status != "scanned" or not root:
             raise HTTPException(
                 status_code=409,
                 detail="Repository must be uploaded, extracted, and scanned before documentation can be generated.",
@@ -198,7 +200,9 @@ class DocumentationService:
 
     @classmethod
     def analyze_repository(cls, repository: Repository) -> dict[str, Any]:
-        root = Path(repository.extracted_path).resolve()
+        root = RepositoryService.resolve_extracted_path(repository.extracted_path)
+        if not root:
+            raise HTTPException(status_code=404, detail="Repository directory is missing.")
         source_paths: list[Path] = []
         for current_dir, directories, filenames in os.walk(root, followlinks=False):
             current_path = Path(current_dir)

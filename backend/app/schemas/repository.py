@@ -31,7 +31,7 @@ class SemanticSearchResponse(BaseModel):
 
 class RepositoryChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(..., min_length=1, max_length=2000)
+    content: str = Field(..., min_length=1, max_length=12000)
 
 class RepositoryChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=500)

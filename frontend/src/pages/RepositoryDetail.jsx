@@ -230,9 +230,9 @@ const RepositoryDetail = () => {
           </div>
         )}
 
-        {activeTab === 'semantic' && (
-          <RepositoryChat repositoryId={id} onOpenFile={handleOpenSearchResult} />
-        )}
+        <div className={activeTab === 'semantic' ? '' : 'hidden'}>
+          <RepositoryChat key={id} repositoryId={id} onOpenFile={handleOpenSearchResult} />
+        </div>
 
       </main>
     </div>

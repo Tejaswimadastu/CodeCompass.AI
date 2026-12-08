@@ -22,6 +22,31 @@ class RepositoryService:
         return upload_path
 
     @staticmethod
+    def resolve_extracted_path(extracted_path: Optional[str]) -> Optional[Path]:
+        """Resolve a repository's extracted directory, falling back to UPLOAD_DIR if moved."""
+        if not extracted_path:
+            return None
+        direct = Path(extracted_path).resolve()
+        if direct.is_dir():
+            return direct
+
+        parts = Path(extracted_path.replace("\\", "/")).parts
+        lowered = [part.casefold() for part in parts]
+        if "uploads" in lowered:
+            upload_idx = len(lowered) - 1 - lowered[::-1].index("uploads")
+            relative_parts = parts[upload_idx + 1:]
+            if relative_parts:
+                upload_root = Path(settings.UPLOAD_DIR).resolve()
+                candidate = upload_root.joinpath(*relative_parts).resolve()
+                try:
+                    candidate.relative_to(upload_root)
+                except ValueError:
+                    return None
+                if candidate.is_dir():
+                    return candidate
+        return None
+
+    @staticmethod
     def upload_and_extract_repository(file: UploadFile, current_user: User, db: Session) -> Repository:
         if not file.filename.endswith(".zip"):
             raise HTTPException(
@@ -195,8 +220,10 @@ class RepositoryService:
     @staticmethod
     def scan_repository(repo_id: int, db: Session) -> Repository:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
-        if not repo or not repo.extracted_path or not os.path.exists(repo.extracted_path):
+        root_path = RepositoryService.resolve_extracted_path(repo.extracted_path if repo else None)
+        if not repo or not root_path:
             raise HTTPException(status_code=404, detail="Repository not found or directory missing")
+        extracted_root = str(root_path)
 
         total_files = 0
         total_folders = 0
@@ -208,7 +235,7 @@ class RepositoryService:
         # Ignored directories
         ignore_dirs = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', 'dist', 'build', '.idea', '.vscode'}
 
-        for root, dirs, files in os.walk(repo.extracted_path):
+        for root, dirs, files in os.walk(extracted_root):
             dirs[:] = [d for d in dirs if d not in ignore_dirs and not d.startswith('.')]
             total_folders += len(dirs)
 
@@ -253,18 +280,20 @@ class RepositoryService:
     @staticmethod
     def extract_python_metadata(repo_id: int, db: Session) -> Dict[str, Any]:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
-        if not repo or not repo.extracted_path or not os.path.exists(repo.extracted_path):
+        root_path = RepositoryService.resolve_extracted_path(repo.extracted_path if repo else None)
+        if not repo or not root_path:
             raise HTTPException(status_code=404, detail="Repository path not found")
+        extracted_root = str(root_path)
 
         ast_results = []
         ignore_dirs = {'.git', '__pycache__', 'node_modules', '.venv', 'venv'}
 
-        for root, dirs, files in os.walk(repo.extracted_path):
+        for root, dirs, files in os.walk(extracted_root):
             dirs[:] = [d for d in dirs if d not in ignore_dirs]
             for file_name in files:
                 if file_name.endswith('.py'):
                     full_path = os.path.join(root, file_name)
-                    rel_path = os.path.relpath(full_path, repo.extracted_path).replace('\\', '/')
+                    rel_path = os.path.relpath(full_path, extracted_root).replace('\\', '/')
                     
                     try:
                         with open(full_path, 'r', encoding='utf-8', errors='ignore') as f:
@@ -339,7 +368,8 @@ class RepositoryService:
     @staticmethod
     def get_file_tree(repo_id: int, user_id: int, db: Session) -> Dict[str, Any]:
         repo = db.query(Repository).filter(Repository.id == repo_id, Repository.user_id == user_id).first()
-        if not repo or not repo.extracted_path or not os.path.exists(repo.extracted_path):
+        root_path = RepositoryService.resolve_extracted_path(repo.extracted_path if repo else None)
+        if not repo or not root_path:
             raise HTTPException(status_code=404, detail="Repository directory missing")
 
         ignore_dirs = {'.git', '__pycache__', 'node_modules', '.venv', 'venv'}
@@ -394,7 +424,7 @@ class RepositoryService:
             
             return folders + files
 
-        nodes = build_tree(repo.extracted_path)
+        nodes = build_tree(str(root_path))
         return {
             "repository": repo.repository_name,
             "tree": nodes
@@ -403,10 +433,9 @@ class RepositoryService:
     @staticmethod
     def get_file_content(repo_id: int, file_path: str, user_id: int, db: Session) -> Dict[str, Any]:
         repo = db.query(Repository).filter(Repository.id == repo_id, Repository.user_id == user_id).first()
-        if not repo or not repo.extracted_path:
+        repo_root = RepositoryService.resolve_extracted_path(repo.extracted_path if repo else None)
+        if not repo or not repo_root:
             raise HTTPException(status_code=404, detail="Repository not found")
-
-        repo_root = Path(repo.extracted_path).resolve()
         relative_path = Path(file_path)
         if relative_path.is_absolute() or ".." in relative_path.parts:
             raise HTTPException(status_code=400, detail="Invalid file path")
